@@ -79,7 +79,8 @@ static void ath6kl_add_new_sta(struct ath6kl_vif *vif, u8 *mac, u16 aid,
 	sta->auth = auth;
 	sta->apsd_info = apsd_info;
 
-	ar->sta_list_index = ar->sta_list_index | (1 << free_slot);
+	ar->sta_list_index |= BIT(free_slot);
+	ar->sta_list_generation++;
 	ar->ap_stats.sta[free_slot].aid = cpu_to_le32(aid);
 	aggr_conn_init(vif, vif->aggr_cntxt, sta->aggr_conn);
 }
@@ -111,7 +112,8 @@ static void ath6kl_sta_cleanup(struct ath6kl *ar, u8 i)
 	sta->aid = 0;
 	sta->sta_flags = 0;
 
-	ar->sta_list_index = ar->sta_list_index & ~(1 << i);
+	ar->sta_list_index &= ~BIT(i);
+	ar->sta_list_generation++;
 	aggr_reset_state(sta->aggr_conn);
 }
 
@@ -849,15 +851,29 @@ void ath6kl_tgt_stats_event(struct ath6kl_vif *vif, u8 *ptr, u32 len)
 	struct ath6kl *ar = vif->ar;
 	struct wmi_ap_mode_stat *ap = &ar->ap_stats;
 	struct wmi_per_sta_stat *st_ap, *st_p;
-	u8 ac;
+	unsigned long seen_stas = 0;
+	u8 ac, aid, sta_idx;
 
 	if (vif->nw_type == AP_NETWORK) {
 		if (len < sizeof(*p))
 			return;
 
 		for (ac = 0; ac < AP_MAX_NUM_STA; ac++) {
-			st_ap = &ap->sta[ac];
 			st_p = &p->sta[ac];
+
+			/* Firmware stores the AID in the low byte. */
+			aid = le32_to_cpu(st_p->aid) & 0xff;
+			if (aid < 1 || aid > AP_MAX_NUM_STA)
+				continue;
+
+			sta_idx = aid - 1;
+			if (!(ar->sta_list_index & BIT(sta_idx)) ||
+			    ar->sta_list[sta_idx].aid != aid ||
+			    (seen_stas & BIT(sta_idx)))
+				continue;
+
+			seen_stas |= BIT(sta_idx);
+			st_ap = &ap->sta[sta_idx];
 
 			ath6kl_add_le32(&st_ap->tx_bytes, st_p->tx_bytes);
 			ath6kl_add_le32(&st_ap->tx_pkts, st_p->tx_pkts);
@@ -869,6 +885,11 @@ void ath6kl_tgt_stats_event(struct ath6kl_vif *vif, u8 *ptr, u32 len)
 			ath6kl_add_le32(&st_ap->rx_discard, st_p->rx_discard);
 		}
 
+
+		if (test_bit(STATS_UPDATE_PEND, &vif->flags)) {
+			clear_bit(STATS_UPDATE_PEND, &vif->flags);
+			wake_up(&ar->event_wq);
+		}
 	} else {
 		ath6kl_update_target_stats(vif, ptr, len);
 	}

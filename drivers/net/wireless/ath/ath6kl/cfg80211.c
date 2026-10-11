@@ -457,6 +457,26 @@ static bool ath6kl_is_valid_iftype(struct ath6kl *ar, enum nl80211_iftype type,
 	return false;
 }
 
+static bool ath6kl_has_other_ap_vif(struct ath6kl *ar,
+				    struct ath6kl_vif *exclude)
+{
+	struct ath6kl_vif *vif;
+	bool found = false;
+
+	spin_lock_bh(&ar->list_lock);
+	list_for_each_entry(vif, &ar->vif_list, list) {
+		if (vif != exclude &&
+		    (vif->wdev.iftype == NL80211_IFTYPE_AP ||
+		     vif->wdev.iftype == NL80211_IFTYPE_P2P_GO)) {
+			found = true;
+			break;
+		}
+	}
+	spin_unlock_bh(&ar->list_lock);
+
+	return found;
+}
+
 static bool ath6kl_is_tx_pending(struct ath6kl *ar)
 {
 	return ar->tx_pending[ath6kl_wmi_get_control_ep(ar->wmi)] == 0;
@@ -1600,6 +1620,12 @@ static struct wireless_dev *ath6kl_cfg80211_add_iface(struct wiphy *wiphy,
 		return ERR_PTR(-EINVAL);
 	}
 
+	if ((type == NL80211_IFTYPE_AP || type == NL80211_IFTYPE_P2P_GO) &&
+	    ath6kl_has_other_ap_vif(ar, NULL)) {
+		ath6kl_err("Only one AP virtual interface is supported\n");
+		return ERR_PTR(-EINVAL);
+	}
+
 	if (!ath6kl_is_valid_iftype(ar, type, &if_idx, &nw_type)) {
 		ath6kl_err("Not a supported interface type\n");
 		return ERR_PTR(-EINVAL);
@@ -1642,6 +1668,10 @@ static int ath6kl_cfg80211_change_iface(struct wiphy *wiphy,
 	int i;
 
 	ath6kl_dbg(ATH6KL_DBG_WLAN_CFG, "%s: type %u\n", __func__, type);
+
+	if ((type == NL80211_IFTYPE_AP || type == NL80211_IFTYPE_P2P_GO) &&
+	    ath6kl_has_other_ap_vif(vif->ar, vif))
+		return -EINVAL;
 
 	/*
 	 * Don't bring up p2p on an interface which is not initialized
@@ -1898,6 +1928,63 @@ static int ath6kl_get_station(struct wiphy *wiphy, struct net_device *dev,
 		sinfo->bss_param.dtim_period = vif->assoc_bss_dtim_period;
 		sinfo->bss_param.beacon_interval = vif->assoc_bss_beacon_int;
 	}
+
+	return 0;
+}
+
+static int ath6kl_dump_station(struct wiphy *wiphy, struct net_device *dev,
+			       int idx, u8 *mac, struct station_info *sinfo)
+{
+	struct ath6kl *ar = ath6kl_priv(dev);
+	struct ath6kl_vif *vif = netdev_priv(dev);
+	struct wmi_per_sta_stat stats;
+	struct ath6kl_sta *sta = NULL;
+	int ret, i, entry = 0;
+
+	if (vif->nw_type != AP_NETWORK || idx < 0)
+		return -ENOENT;
+
+	if (idx == 0) {
+		ret = ath6kl_read_tgt_stats(ar, vif);
+		if (ret)
+			return ret;
+	}
+
+	for (i = 0; i < AP_MAX_NUM_STA; i++) {
+		if (!(ar->sta_list_index & BIT(i)) ||
+		    is_zero_ether_addr(ar->sta_list[i].mac))
+			continue;
+
+		if (entry++ == idx) {
+			sta = &ar->sta_list[i];
+			ether_addr_copy(mac, sta->mac);
+			stats = ar->ap_stats.sta[i];
+			sinfo->generation = ar->sta_list_generation;
+			break;
+		}
+	}
+
+	if (!sta)
+		return -ENOENT;
+
+	sinfo->rx_bytes = le32_to_cpu(stats.rx_bytes);
+	sinfo->filled |= BIT_ULL(NL80211_STA_INFO_RX_BYTES64);
+	sinfo->tx_bytes = le32_to_cpu(stats.tx_bytes);
+	sinfo->filled |= BIT_ULL(NL80211_STA_INFO_TX_BYTES64);
+	sinfo->rx_packets = le32_to_cpu(stats.rx_pkts);
+	sinfo->filled |= BIT_ULL(NL80211_STA_INFO_RX_PACKETS);
+	sinfo->tx_packets = le32_to_cpu(stats.tx_pkts);
+	sinfo->filled |= BIT_ULL(NL80211_STA_INFO_TX_PACKETS);
+	sinfo->tx_failed = le32_to_cpu(stats.tx_error) +
+			   le32_to_cpu(stats.tx_discard);
+	sinfo->filled |= BIT_ULL(NL80211_STA_INFO_TX_FAILED);
+	sinfo->rx_dropped_misc = le32_to_cpu(stats.rx_error) +
+				 le32_to_cpu(stats.rx_discard);
+	sinfo->filled |= BIT_ULL(NL80211_STA_INFO_RX_DROP_MISC);
+
+	sinfo->sta_flags.mask = BIT(NL80211_STA_FLAG_ASSOCIATED);
+	sinfo->sta_flags.set = BIT(NL80211_STA_FLAG_ASSOCIATED);
+	sinfo->filled |= BIT_ULL(NL80211_STA_INFO_STA_FLAGS);
 
 	return 0;
 }
@@ -3565,6 +3652,7 @@ static struct cfg80211_ops ath6kl_cfg80211_ops = {
 	.join_ibss = ath6kl_cfg80211_join_ibss,
 	.leave_ibss = ath6kl_cfg80211_leave_ibss,
 	.get_station = ath6kl_get_station,
+	.dump_station = ath6kl_dump_station,
 	.set_pmksa = ath6kl_set_pmksa,
 	.del_pmksa = ath6kl_del_pmksa,
 	.flush_pmksa = ath6kl_flush_pmksa,

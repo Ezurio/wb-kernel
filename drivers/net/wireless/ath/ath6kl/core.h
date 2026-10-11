@@ -782,7 +782,8 @@ struct ath6kl {
 	u32 user_key_ctrl;
 	u8 usr_bss_filter;
 	struct ath6kl_sta sta_list[AP_MAX_NUM_STA];
-	u8 sta_list_index;
+	unsigned long sta_list_index;
+	int sta_list_generation;
 	struct ath6kl_req_key ap_mode_bkey;
 	struct sk_buff_head mcastpsq;
 	u32 want_ch_switch;

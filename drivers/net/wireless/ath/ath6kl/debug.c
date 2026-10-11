@@ -107,7 +107,7 @@ int ath6kl_read_tgt_stats(struct ath6kl *ar, struct ath6kl_vif *vif)
 
 	set_bit(STATS_UPDATE_PEND, &vif->flags);
 
-	if (ath6kl_wmi_get_stats_cmd(ar->wmi, 0)) {
+	if (ath6kl_wmi_get_stats_cmd(ar->wmi, vif->fw_vif_idx)) {
 		up(&ar->sem);
 		return -EIO;
 	}
