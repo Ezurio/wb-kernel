@@ -492,7 +492,7 @@ void ath6kl_connect_ap_mode_sta(struct ath6kl_vif *vif, u16 aid, u8 *mac_addr,
 	if (!sinfo)
 		return;
 
-	/* TODO: sinfo.generation */
+	sinfo->generation = vif->ar->sta_list_generation;
 
 	sinfo->assoc_req_ies = ies;
 	sinfo->assoc_req_ies_len = ies_len;
