@@ -3011,6 +3011,14 @@ brcmf_cfg80211_connect(struct wiphy *wiphy, struct net_device *ndev,
 		brcmf_dbg(CONN, "Trying to REASSOC For FT\n");
 		memset(&ext_roam_params, 0, sizeof(ext_roam_params));
 		memcpy(&ext_roam_params.bssid, sme->bssid, ETH_ALEN);
+
+		if (chan) {
+			chanspec = channel_to_chanspec(&cfg->d11inf, chan);
+			ext_roam_params.chanspec_num = cpu_to_le32(1);
+			ext_roam_params.chanspec_list[0] = cpu_to_le16(chanspec);
+			brcmf_dbg(CONN, "FT reassoc target chanspec=0x%04x\n",
+				  chanspec);
+		}
 		set_bit(BRCMF_VIF_STATUS_CONNECTING, &ifp->vif->sme_state);
 
 		err = brcmf_fil_cmd_data_set(ifp, BRCMF_C_REASSOC,
