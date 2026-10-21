@@ -3196,7 +3196,7 @@ static int atmel_aes_buff_init(struct atmel_aes_dev *dd)
 
 static void atmel_aes_buff_cleanup(struct atmel_aes_dev *dd)
 {
-	free_page((unsigned long)dd->buf);
+	free_pages((unsigned long)dd->buf, ATMEL_AES_BUFFER_ORDER);
 }
 
 static int atmel_aes_dma_init(struct atmel_aes_dev *dd)
@@ -3264,7 +3264,8 @@ static void atmel_aes_unregister_algs(struct atmel_aes_dev *dd)
 {
 #if IS_ENABLED(CONFIG_CRYPTO_DEV_ATMEL_AUTHENC)
 	if (dd->caps.has_authenc)
-		crypto_unregister_aeads(aead_aes_algs, ARRAY_SIZE(aes_authenc_algs));
+		crypto_unregister_aeads(aes_authenc_algs,
+					ARRAY_SIZE(aes_authenc_algs));
 #endif
 
 	if (dd->caps.has_xts)
@@ -3329,7 +3330,7 @@ static int atmel_aes_register_algs(struct atmel_aes_dev *dd)
 			atmel_aes_crypto_alg_init(&aes_authenc_algs[i].base);
 		}
 
-		err = crypto_register_aeads(aead_aes_algs, ARRAY_SIZE(aes_authenc_algs));
+		err = crypto_register_aeads(aes_authenc_algs, ARRAY_SIZE(aes_authenc_algs));
 		if (err)
 			goto err_aes_authenc_alg;
 	}
@@ -3375,7 +3376,7 @@ err_aes_ccm_alg:
 err_aes_ahashes_alg:
 #if IS_ENABLED(CONFIG_CRYPTO_DEV_ATMEL_AUTHENC)
 	if (dd->caps.has_authenc)
-		crypto_unregister_aeads(aead_aes_algs, ARRAY_SIZE(aes_authenc_algs));
+		crypto_unregister_aeads(aes_authenc_algs, ARRAY_SIZE(aes_authenc_algs));
 
 err_aes_authenc_alg:
 #endif
@@ -3385,7 +3386,6 @@ err_aes_authenc_alg:
 err_aes_xts_alg:
 	if (dd->caps.has_gcm)
 		crypto_unregister_aead(&aes_gcm_alg);
-
 err_aes_gcm_alg:
 	crypto_unregister_skciphers(aes_algs, ARRAY_SIZE(aes_algs));
 

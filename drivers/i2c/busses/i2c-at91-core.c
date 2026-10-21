@@ -264,6 +264,7 @@ static int at91_twi_probe(struct platform_device *pdev)
 		pm_runtime_dont_use_autosuspend(dev->dev);
 
 		pm_runtime_set_suspended(dev->dev);
+		at91_twi_dma_release(dev);
 
 		return rc;
 	}
@@ -285,6 +286,8 @@ static void at91_twi_remove(struct platform_device *pdev)
 	pm_runtime_dont_use_autosuspend(dev->dev);
 
 	i2c_del_adapter(&dev->adapter);
+
+	at91_twi_dma_release(dev);
 
 	if (!pm_runtime_suspended(dev->dev)) {
 		at91_reset_twi_bus(dev);
