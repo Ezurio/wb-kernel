@@ -8,6 +8,7 @@
 #include <linux/firmware.h>
 #include "mt7921.h"
 #include "../mt76_connac2_mac.h"
+#include "../mt76_connac_txpwr.h"
 #include "mcu.h"
 
 static ssize_t mt7921_thermal_temp_show(struct device *dev,
@@ -245,6 +246,8 @@ static void mt7921_init_work(struct work_struct *work)
 		return;
 	}
 
+	mt76_connac_txpwr_set_country(&dev->mt76);
+
 	ret = mt7921_init_debugfs(dev);
 	if (ret) {
 		dev_err(dev->mt76.dev, "register debugfs failed\n");
@@ -323,6 +326,13 @@ int mt7921_register_device(struct mt792x_dev *dev)
 		return ret;
 
 	hw->wiphy->reg_notifier = mt7921_regd_notifier;
+	hw->wiphy->regulatory_flags |= REGULATORY_STRICT_REG |
+				       REGULATORY_COUNTRY_IE_IGNORE;
+
+	ret = mt76_connac_txpwr_dat_init(&dev->mt76, MT7921_TXPWR_LIMIT);
+	if (ret)
+		return ret;
+
 	dev->mphy.sband_2g.sband.ht_cap.cap |=
 			IEEE80211_HT_CAP_LDPC_CODING |
 			IEEE80211_HT_CAP_MAX_AMSDU;

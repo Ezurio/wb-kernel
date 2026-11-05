@@ -57,6 +57,7 @@
 #define MT_NPU_Q_RX(_n)		__MT_NPU_Q(MT76_WED_Q_RX, _n)
 
 struct mt76_dev;
+struct mt76_connac_txpwr_dat;
 struct mt76_phy;
 struct mt76_wcid;
 struct mt76s_intr;
@@ -991,6 +992,7 @@ struct mt76_dev {
 
 	char alpha2[3];
 	enum nl80211_dfs_regions region;
+	struct mt76_connac_txpwr_dat *txpwr_dat;
 
 	struct mt76_scan_rnr_param rnr;
 

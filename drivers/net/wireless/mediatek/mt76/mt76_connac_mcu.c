@@ -4,6 +4,7 @@
 #include <linux/firmware.h>
 #include "mt76_connac2_mac.h"
 #include "mt76_connac_mcu.h"
+#include "mt76_connac_txpwr.h"
 
 int mt76_connac_mcu_start_firmware(struct mt76_dev *dev, u32 addr, u32 option)
 {
@@ -2238,6 +2239,8 @@ mt76_connac_mcu_rate_txpower_band(struct mt76_phy *phy,
 
 			mt76_connac_mcu_build_sku(dev, sku_tlbv.pwr_limit,
 						  limits, band);
+			mt76_connac_txpwr_dat_apply(dev, band, ch_list[idx],
+						    sku_tlbv.pwr_limit);
 			skb_put_data(skb, &sku_tlbv, sku_len);
 		}
 		__skb_push(skb, sizeof(tx_power_tlv));

@@ -212,6 +212,10 @@ mt76_find_power_limits_node(struct mt76_dev *dev)
 	struct device_node *cur, *fallback = NULL;
 	const char *region_name = NULL;
 
+	/* the TxPwrLimit table replaces the DT power-limits */
+	if (dev->txpwr_dat)
+		return NULL;
+
 	if (dev->region < ARRAY_SIZE(region_names))
 		region_name = region_names[dev->region];
 
